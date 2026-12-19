@@ -17,12 +17,14 @@ button{font-family:inherit;cursor:pointer}
 .big:focus,.big:hover{background:#2b4390;outline:3px solid #ffd166;outline-offset:2px}
 .back{background:#24335f;color:#fff;border:2px solid #3d57a3;border-radius:12px;padding:12px 18px;font-size:20px;font-weight:700;margin-bottom:12px}
 .back:focus{outline:3px solid #ffd166}
-#qbox{background:#fff;color:#111;border-radius:14px;padding:16px;font-size:24px;min-height:76px;direction:ltr;text-align:left;word-break:break-word;border:3px solid #ffd166}
+#qbox{background:#fff;color:#111;border-radius:14px;padding:14px;font-size:24px;min-height:66px;direction:ltr;text-align:left;word-break:break-word;border:3px solid #ffd166}
 #qbox .ph{color:#888}
 #realinput{width:100%;font-size:20px;padding:12px;border-radius:12px;border:2px solid #35509e;margin-top:10px;direction:ltr;text-align:left}
 .kb{margin-top:12px;direction:ltr}
 .krow{display:flex;gap:6px;justify-content:center;margin-bottom:6px}
-.key{flex:1;max-width:56px;background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:10px;padding:14px 0;font-size:21px;font-weight:700}
+.key{flex:1;max-width:56px;background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:10px;padding:13px 0;font-size:21px;font-weight:700}
+.key.sym{font-size:23px}
+.key.layer{background:#24335f;border-color:#ffd166;color:#ffd166;font-size:19px}
 .key:focus,.key:hover{background:#2b4390;outline:3px solid #ffd166}
 .key.wide{max-width:none;flex:2.2}
 .key.act{background:#7a5b00;border-color:#ffd166}
@@ -51,7 +53,7 @@ h2{font-size:24px;margin:8px 0 12px}
   <div id="screen" style="display:none"></div>
 </div>
 <script>
-var VERSION = "v1";
+var VERSION = "v2";
 var ENTRIES = null;
 var screenEl = document.getElementById('screen');
 var loadingEl = document.getElementById('loading');
@@ -62,17 +64,87 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function focusFirst(sel){var el=screenEl.querySelector(sel||'button'); if(el) el.focus();}
 
 /* ---------- matching ---------- */
-var STOP={}; "what is the a an of in on for to and or how why when where which who define explain describe state write give find calculate determine derive prove show mention list discuss compare between difference differences meaning meant does do did are was were be been being with without from by at as it its this that these those if then than into about".split(' ').forEach(function(w){STOP[w]=1;});
-function norm(s){return String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9\u0600-\u06FF\s]/g,' ');}
+var STOP={}; "what is the an of in on for to and or how why when where which who define explain describe state write give find calculate determine derive prove show mention list discuss compare between difference differences meaning meant does do did are was were be been being with without from by at as it its this that these those if then than into about i me my we you he she they".split(' ').forEach(function(w){STOP[w]=1;});
+var GREEK={'θ':' theta ','Δ':' delta ','δ':' delta ','π':' pi ','ρ':' rho ','μ':' mu ','ω':' omega ','α':' alpha ','β':' beta ','λ':' lambda ','φ':' phi ','ϕ':' phi ','τ':' tau ','σ':' sigma ','ε':' epsilon ','γ':' gamma ','η':' eta ','κ':' kappa ','ν':' nu ','ξ':' xi ','ζ':' zeta ','ψ':' psi ','χ':' chi ','√':' sqrt ','°':' deg ','∞':' infinity ','½':' 1/2 ','¼':' 1/4 ','¾':' 3/4 ','×':' * ','÷':' / ','−':' - ','–':' - ','—':' - ','→':' ','↔':' ','·':' * ','⋅':' * '};
+var SUP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'-'};
+var SUB={'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+function norm(s){
+  s=String(s||'').toLowerCase().replace(/[’']/g,'');
+  s=s.replace(/[θΔδπρμωαβλφϕτσγεηκνξζψχ√°∞½¼¾×÷−–—→↔·⋅]/g,function(c){return GREEK[c]||' ';});
+  s=s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g,function(m){return '^'+m.split('').map(function(c){return SUP[c];}).join('');});
+  s=s.replace(/[₀₁₂₃₄₅₆₇₈₉]/g,function(c){return SUB[c];});
+  return s;
+}
 function stem(w){
+  if(!/^[a-z]+$/.test(w))return w;
   if(w.length>5&&w.slice(-3)==='ing')w=w.slice(0,-3);
   else if(w.length>4&&w.slice(-2)==='ed')w=w.slice(0,-2);
   else if(w.length>4&&w.slice(-2)==='es')w=w.slice(0,-2);
   else if(w.length>3&&w.slice(-1)==='s'&&w.slice(-2)!=='ss')w=w.slice(0,-1);
   return w;
 }
-function tokens(s){return norm(s).split(/\s+/).filter(function(w){return w.length>1&&!STOP[w];}).map(stem);}
-var IDF={}, DOCF=[];
+function numNorm(n){
+  if(n.indexOf('.')>=0)n=n.replace(/0+$/,'').replace(/\.$/,'');
+  return n;
+}
+/* Tokenize words AND formulas: variables (w, f, v2, acp), numbers (2, 3.5, -6),
+   fractions (1/2), units (m/s, kg/m3) and operators (+ - * / = < > ^ % ( )) all survive.
+   keepA: keep single letter "a" (acceleration) in formula contexts. */
+function tokens(s,keepA){
+  var t=norm(s), out=[];
+  var re=/([a-z][a-z0-9_]*(?:\^-?\d+)?(?:\/[a-z][a-z0-9_]*(?:\^-?\d+)?)?)|(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?(?:\^-?\d+)?)|([+\-*\/=<>^%()])/g, m;
+  while((m=re.exec(t))!==null){
+    if(m[1]){ /* word / variable / unit compound */
+      var w=m[1];
+      if(w.indexOf('/')>=0){ /* unit like m/s or kg/m^3 */
+        var parts=w.split('/');
+        out.push(parts[0].replace('^','')+'/'+parts[1].replace('^',''));
+        parts.forEach(function(p){pushWord(out,p.replace(/\^-?\d+$/,''),keepA);var pw=p.match(/\^(-?\d+)$/);if(pw)out.push(p.replace('^',''));});
+      }else if(w.indexOf('^')>=0){ /* v^2 -> v2 and v */
+        var b=w.split('^')[0];
+        out.push(w.replace('^',''));
+        pushWord(out,b,keepA);
+      }else pushWord(out,w,keepA);
+    }else if(m[2]){ /* number / fraction / power */
+      var n=m[2];
+      if(n.indexOf('^')>=0){out.push(n.replace('^','pow'));out.push(numNorm(n.split('^')[0]));}
+      else if(n.indexOf('/')>=0){var fp=n.split('/');out.push(numNorm(fp[0])+'/'+numNorm(fp[1]));out.push(numNorm(fp[0]));out.push(numNorm(fp[1]));}
+      else{out.push(numNorm(n));if(n.charAt(0)==='-')out.push(numNorm(n.slice(1)));}
+    }else if(m[3])out.push(m[3]);
+  }
+  return out;
+}
+function pushWord(out,w,keepA){
+  if(w.indexOf('_')>=0){ /* a_cp -> acp, a, cp */
+    out.push(w.replace(/_/g,''));
+    w.split('_').forEach(function(p){if(p)pushWord(out,p,keepA);});
+    return;
+  }
+  if(STOP[w])return;
+  if(w==='a'&&!keepA)return;
+  out.push(stem(w));
+}
+function isOp(t){return t.length===1&&'+-*/=<>^%()'.indexOf(t)>=0;}
+function isNum(t){return /^-?\d/.test(t);}
+function typeWeight(t){
+  if(isOp(t))return 0.12;
+  if(isNum(t))return 0.55;
+  if(t.length===1)return 0.85;
+  return 1;
+}
+/* Ordered token sequence (no expansions) for exact-formula pair matching */
+function seqTokens(s){
+  var t=norm(s), out=[];
+  var re=/([a-z][a-z0-9_]*(?:\^-?\d+)?)|(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)|([+\-*\/=<>^%()])/g, m;
+  while((m=re.exec(t))!==null){
+    if(m[1]){var w=m[1].replace(/_/g,'').replace('^',''); if(!STOP[w])out.push(stem(w));}
+    else if(m[2])out.push(m[2].indexOf('/')>=0?numNorm(m[2].split('/')[0])+'/'+numNorm(m[2].split('/')[1]):numNorm(m[2]));
+    else if(m[3])out.push(m[3]);
+  }
+  return out;
+}
+function pairSet(seq){var p={};for(var i=0;i+1<seq.length;i++)p[seq[i]+'\u0001'+seq[i+1]]=1;return p;}
+var IDF={}, DOCF=[], DOCPAIRS=[];
 function buildIndex(){
   var df={};
   DOCF=ENTRIES.map(function(e){
@@ -81,12 +153,15 @@ function buildIndex(){
       {t:tokens((e.alt||[]).join(' ')),w:3.0},
       {t:tokens((e.keywords||[]).join(' ')),w:2.6},
       {t:tokens(e.topic||''),w:1.4},
-      {t:tokens((e.symbols||[]).join(' ')),w:2.0},
-      {t:tokens(e.answer),w:0.55}
+      {t:tokens((e.symbols||[]).join(' '),true),w:2.4},
+      {t:tokens(e.answer,true),w:0.55}
     ];
     var seen={};
     fields.forEach(function(f){f.t.forEach(function(t){if(!seen[t]){seen[t]=1;df[t]=(df[t]||0)+1;}});});
     return fields;
+  });
+  DOCPAIRS=ENTRIES.map(function(e){
+    return pairSet(seqTokens((e.symbols||[]).join(' ; ')+' ; '+e.question+' ; '+e.answer));
   });
   var N=ENTRIES.length;
   Object.keys(df).forEach(function(t){IDF[t]=Math.log(1+N/(1+df[t]))+0.4;});
@@ -101,22 +176,35 @@ function edit1(a,b){
   return d+(a.length-i)+(b.length-j)<=1;
 }
 function search(query){
-  var qt=tokens(query);
+  var formulaMode=/[0-9=+\-*\/^<>×÷√()]/.test(String(query||''));
+  var raw=tokens(query,formulaMode), seenQ={}, qt=[];
+  raw.forEach(function(t){if(!seenQ[t]){seenQ[t]=1;qt.push(t);}});
   if(!qt.length)return [];
-  var qset={}; qt.forEach(function(t){qset[t]=1;});
+  var QPAIRS=formulaMode?Object.keys(pairSet(seqTokens(query))):[];
+  var content=qt.filter(function(t){return !isOp(t);});
+  if(formulaMode){ /* common problem notation aliases: u = initial velocity v0, s = displacement */
+    var ALIAS={u:'v0',u2:'v02',s:'deltax'};
+    qt.slice().forEach(function(t){if(ALIAS[t]&&!seenQ[ALIAS[t]]){seenQ[ALIAS[t]]=1;qt.push(ALIAS[t]);}});
+  }
   var scored=ENTRIES.map(function(e,idx){
     var score=0, matched={};
     DOCF[idx].forEach(function(f){
       var counts={};
       f.t.forEach(function(t){counts[t]=(counts[t]||0)+1;});
       qt.forEach(function(t){
-        if(counts[t]){score+=f.w*(IDF[t]||1)*(1+Math.min(counts[t]-1,2)*0.25);matched[t]=1;}
-        else if(t.length>=5){
-          for(var k in counts){if(k.length>=5&&edit1(t,k)){score+=f.w*(IDF[k]||1)*0.55;matched[t]=1;break;}}
+        if(counts[t]){score+=typeWeight(t)*f.w*(IDF[t]||1)*(1+Math.min(counts[t]-1,2)*0.25);matched[t]=1;}
+        else if(t.length>=5&&/^[a-z]+$/.test(t)){
+          for(var k in counts){if(k.length>=5&&/^[a-z]+$/.test(k)&&edit1(t,k)){score+=f.w*(IDF[k]||1)*0.55;matched[t]=1;break;}}
         }
       });
     });
-    var coverage=Object.keys(matched).length/qt.length;
+    if(formulaMode&&QPAIRS.length){
+      var pm=0;
+      QPAIRS.forEach(function(p){if(DOCPAIRS[idx][p])pm++;});
+      score+=Math.min(pm*7,63);
+    }
+    var matchedContent=content.filter(function(t){return matched[t];}).length;
+    var coverage=content.length?matchedContent/content.length:0;
     score*= (0.35+0.65*coverage);
     if(e.important)score*=1.06;
     return {e:e,score:score,coverage:coverage};
@@ -144,36 +232,52 @@ function showMenu(){
   document.getElementById('m-off').onclick=prepareOffline;
   focusFirst('#m-ask');
 }
-var KB=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m','?']];
-function showAsk(){
-  var kb=KB.map(function(row){
-    return '<div class="krow">'+row.map(function(k){return '<button class="key" data-k="'+k+'">'+k+'</button>';}).join('')+'</div>';
+var KB_ABC=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m','?']];
+var KB_SYM=[['1','2','3','4','5','6','7','8','9','0'],
+            ['-','+','=','×','÷','/','^','.','(',')'],
+            ['√','π','θ','Δ','°','%','<','>','*']];
+var kbLayer='abc';
+function kbHTML(){
+  var rows=(kbLayer==='abc'?KB_ABC:KB_SYM).map(function(row){
+    return '<div class="krow">'+row.map(function(k){
+      return '<button class="key'+(kbLayer==='sym'?' sym':'')+'" data-k="'+esc(k)+'">'+esc(k)+'</button>';
+    }).join('')+'</div>';
   }).join('');
-  kb+='<div class="krow"><button class="key wide" data-k=" ">space</button>'+
+  rows+='<div class="krow"><button class="key layer" data-k="LAYER">'+(kbLayer==='abc'?'123':'ABC')+'</button>'+
+      '<button class="key wide" data-k=" ">space</button>'+
       '<button class="key" data-k="BS">⌫</button>'+
       '<button class="key" data-k="CLR">مسح</button>'+
       '<button class="key wide act" data-k="GO">🔍 ابحث</button></div>';
+  return rows;
+}
+function showAsk(){
   screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع للقائمة</button>'+
   '<h2>✍️ اكتب سؤالك بالإنجليزي</h2>'+
   '<div id="qbox"></div>'+
-  '<input id="realinput" type="text" dir="ltr" placeholder="Type your full question here…" autocomplete="off">'+
-  '<div class="kb">'+kb+'</div>';
-  var qbox=document.getElementById('qbox'), inp=document.getElementById('realinput');
+  '<input id="realinput" type="text" dir="ltr" placeholder="Type your full question or equation…" autocomplete="off">'+
+  '<div class="kb" id="kb"></div>'+
+  '<div class="note">للمعادلات والمسائل دوس <b>123</b> هتلاقي الأرقام و − + = × ÷ √ π θ</div>';
+  var qbox=document.getElementById('qbox'), inp=document.getElementById('realinput'), kbEl=document.getElementById('kb');
   function render(){qbox.innerHTML=typed?esc(typed):'<span class="ph">Your question…</span>'; if(inp.value!==typed)inp.value=typed;}
-  render();
+  function renderKb(focusLayer){
+    kbEl.innerHTML=kbHTML();
+    Array.prototype.forEach.call(kbEl.querySelectorAll('.key'),function(b){
+      b.onclick=function(){
+        var k=b.getAttribute('data-k');
+        if(k==='LAYER'){kbLayer=(kbLayer==='abc'?'sym':'abc');renderKb(true);return;}
+        if(k==='BS')typed=typed.slice(0,-1);
+        else if(k==='CLR')typed='';
+        else if(k==='GO'){doSearch();return;}
+        else typed+=k;
+        render();
+      };
+    });
+    if(focusLayer){var lb=kbEl.querySelector('[data-k="LAYER"]');if(lb)lb.focus();}
+  }
+  render();renderKb(false);
   inp.addEventListener('input',function(){typed=inp.value;render();});
   inp.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();doSearch();}});
   document.getElementById('bk').onclick=showMenu;
-  Array.prototype.forEach.call(screenEl.querySelectorAll('.key'),function(b){
-    b.onclick=function(){
-      var k=b.getAttribute('data-k');
-      if(k==='BS')typed=typed.slice(0,-1);
-      else if(k==='CLR')typed='';
-      else if(k==='GO'){doSearch();return;}
-      else typed+=k;
-      render();
-    };
-  });
   focusFirst('.key');
 }
 function doSearch(){
@@ -254,10 +358,10 @@ function prepareOffline(){
   var done=function(ok){setStatus(ok?'تم التجهيز للأوفلاين ✓ المكتبة جاهزة من غير نت':'التجهيز مكملش، اتأكد إن النت شغال وجرّب تاني',ok);};
   if(!('caches' in window)||!('serviceWorker' in navigator)){done(false);return;}
   var urls=['./','./index.html','./data.js','./sw.js','./manifest.webmanifest'];
-  caches.open('physics-essay-v1').then(function(c){
+  caches.open('physics-essay-v2').then(function(c){
     return Promise.all(urls.map(function(u){return fetch(u,{cache:'reload'}).then(function(r){if(r.ok)return c.put(u,r);}).catch(function(){});}));
   }).then(function(){
-    return caches.open('physics-essay-v1');
+    return caches.open('physics-essay-v2');
   }).then(function(c){return c.match('./data.js');}).then(function(m){done(!!m);}).catch(function(){done(false);});
 }
 /* D-pad / band: arrows move focus, Enter activates (native on buttons) */
