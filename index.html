@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Physics Essay Library</title>
+<meta name="theme-color" content="#0b1020">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0b1020;color:#f2f5ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#app{max-width:600px;margin:0 auto;padding:14px;min-height:100vh}
+h1{font-size:30px;margin:6px 0 2px;text-align:center}
+.sub{text-align:center;color:#9fb3e8;font-size:16px;margin-bottom:14px}
+.menu{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+button{font-family:inherit;cursor:pointer}
+.big{background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:16px;padding:22px 14px;font-size:27px;font-weight:700;width:100%}
+.big:focus,.big:hover{background:#2b4390;outline:3px solid #ffd166;outline-offset:2px}
+.back{background:#24335f;color:#fff;border:2px solid #3d57a3;border-radius:12px;padding:12px 18px;font-size:20px;font-weight:700;margin-bottom:12px}
+.back:focus{outline:3px solid #ffd166}
+#qbox{background:#fff;color:#111;border-radius:14px;padding:16px;font-size:24px;min-height:76px;direction:ltr;text-align:left;word-break:break-word;border:3px solid #ffd166}
+#qbox .ph{color:#888}
+#realinput{width:100%;font-size:20px;padding:12px;border-radius:12px;border:2px solid #35509e;margin-top:10px;direction:ltr;text-align:left}
+.kb{margin-top:12px;direction:ltr}
+.krow{display:flex;gap:6px;justify-content:center;margin-bottom:6px}
+.key{flex:1;max-width:56px;background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:10px;padding:14px 0;font-size:21px;font-weight:700}
+.key:focus,.key:hover{background:#2b4390;outline:3px solid #ffd166}
+.key.wide{max-width:none;flex:2.2}
+.key.act{background:#7a5b00;border-color:#ffd166}
+.card{background:#131f42;border:2px solid #2c4486;border-radius:16px;padding:16px;margin-bottom:14px;direction:ltr;text-align:left}
+.card .q{font-size:23px;font-weight:800;line-height:1.35;margin-bottom:10px}
+.card .a{font-size:20px;line-height:1.55;white-space:pre-wrap}
+.card .meta{color:#9fb3e8;font-size:15px;margin-top:12px;direction:ltr}
+.flag{background:#5a3b00;border:2px solid #ffb020;color:#ffe1a8;border-radius:10px;padding:10px;font-size:16px;margin-top:10px;direction:ltr;text-align:left}
+.altbtn{display:block;width:100%;text-align:left;direction:ltr;background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:12px;padding:14px;font-size:19px;margin-bottom:10px}
+.altbtn:focus,.altbtn:hover{background:#2b4390;outline:3px solid #ffd166}
+.lecbtn{display:block;width:100%;text-align:right;background:#1b2a52;color:#fff;border:2px solid #35509e;border-radius:12px;padding:16px;font-size:22px;font-weight:700;margin-bottom:10px}
+.lecbtn:focus,.lecbtn:hover{background:#2b4390;outline:3px solid #ffd166}
+.lecbtn .cnt{color:#9fb3e8;font-size:16px;font-weight:400}
+h2{font-size:24px;margin:8px 0 12px}
+#status{text-align:center;font-size:20px;padding:14px;border-radius:12px;margin-top:14px;display:none}
+#status.ok{display:block;background:#0d4d2b;border:2px solid #2ecc71;color:#d8ffe9}
+#status.err{display:block;background:#5a1a1a;border:2px solid #e74c3c;color:#ffe0e0}
+#loading{text-align:center;font-size:22px;color:#ffd166;padding:30px 0}
+.note{color:#9fb3e8;font-size:16px;text-align:center;margin-top:12px;line-height:1.6}
+.match{color:#ffd166;font-size:16px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="loading">جاري تحميل المكتبة…</div>
+  <div id="screen" style="display:none"></div>
+</div>
+<script>
+var VERSION = "v1";
+var ENTRIES = null;
+var screenEl = document.getElementById('screen');
+var loadingEl = document.getElementById('loading');
+var typed = "";
+var lastResults = [];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function focusFirst(sel){var el=screenEl.querySelector(sel||'button'); if(el) el.focus();}
+
+/* ---------- matching ---------- */
+var STOP={}; "what is the a an of in on for to and or how why when where which who define explain describe state write give find calculate determine derive prove show mention list discuss compare between difference differences meaning meant does do did are was were be been being with without from by at as it its this that these those if then than into about".split(' ').forEach(function(w){STOP[w]=1;});
+function norm(s){return String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9\u0600-\u06FF\s]/g,' ');}
+function stem(w){
+  if(w.length>5&&w.slice(-3)==='ing')w=w.slice(0,-3);
+  else if(w.length>4&&w.slice(-2)==='ed')w=w.slice(0,-2);
+  else if(w.length>4&&w.slice(-2)==='es')w=w.slice(0,-2);
+  else if(w.length>3&&w.slice(-1)==='s'&&w.slice(-2)!=='ss')w=w.slice(0,-1);
+  return w;
+}
+function tokens(s){return norm(s).split(/\s+/).filter(function(w){return w.length>1&&!STOP[w];}).map(stem);}
+var IDF={}, DOCF=[];
+function buildIndex(){
+  var df={};
+  DOCF=ENTRIES.map(function(e){
+    var fields=[
+      {t:tokens(e.question),w:3.2},
+      {t:tokens((e.alt||[]).join(' ')),w:3.0},
+      {t:tokens((e.keywords||[]).join(' ')),w:2.6},
+      {t:tokens(e.topic||''),w:1.4},
+      {t:tokens((e.symbols||[]).join(' ')),w:2.0},
+      {t:tokens(e.answer),w:0.55}
+    ];
+    var seen={};
+    fields.forEach(function(f){f.t.forEach(function(t){if(!seen[t]){seen[t]=1;df[t]=(df[t]||0)+1;}});});
+    return fields;
+  });
+  var N=ENTRIES.length;
+  Object.keys(df).forEach(function(t){IDF[t]=Math.log(1+N/(1+df[t]))+0.4;});
+}
+function edit1(a,b){
+  if(Math.abs(a.length-b.length)>1)return false;
+  var i=0,j=0,d=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){i++;j++;}
+    else{d++;if(d>1)return false; if(a.length>b.length)i++; else if(b.length>a.length)j++; else{i++;j++;}}
+  }
+  return d+(a.length-i)+(b.length-j)<=1;
+}
+function search(query){
+  var qt=tokens(query);
+  if(!qt.length)return [];
+  var qset={}; qt.forEach(function(t){qset[t]=1;});
+  var scored=ENTRIES.map(function(e,idx){
+    var score=0, matched={};
+    DOCF[idx].forEach(function(f){
+      var counts={};
+      f.t.forEach(function(t){counts[t]=(counts[t]||0)+1;});
+      qt.forEach(function(t){
+        if(counts[t]){score+=f.w*(IDF[t]||1)*(1+Math.min(counts[t]-1,2)*0.25);matched[t]=1;}
+        else if(t.length>=5){
+          for(var k in counts){if(k.length>=5&&edit1(t,k)){score+=f.w*(IDF[k]||1)*0.55;matched[t]=1;break;}}
+        }
+      });
+    });
+    var coverage=Object.keys(matched).length/qt.length;
+    score*= (0.35+0.65*coverage);
+    if(e.important)score*=1.06;
+    return {e:e,score:score,coverage:coverage};
+  }).filter(function(r){return r.score>0;});
+  scored.sort(function(a,b){return b.score-a.score;});
+  return scored.slice(0,8);
+}
+
+/* ---------- screens ---------- */
+function header(){
+  return '<h1>⚛️ مكتبة الفيزياء المقالي</h1><div class="sub">Physics Essay Library '+VERSION+' • '+ENTRIES.length+' سؤال وإجابة</div>';
+}
+function showMenu(){
+  screenEl.innerHTML=header()+
+  '<div class="menu">'+
+  '<button class="big" id="m-ask">✍️ اكتب سؤالك</button>'+
+  '<button class="big" id="m-browse">📚 تصفح المحاضرات</button>'+
+  '<button class="big" id="m-imp">⭐ أهم الأسئلة المتوقعة</button>'+
+  '<button class="big" id="m-off">📥 جهّز للأوفلاين</button>'+
+  '</div><div id="status"></div>'+
+  '<div class="note">اكتب السؤال كامل بالإنجليزي بصياغتك، والإجابة النموذجية هتظهر على طول.</div>';
+  document.getElementById('m-ask').onclick=showAsk;
+  document.getElementById('m-browse').onclick=showLectures;
+  document.getElementById('m-imp').onclick=function(){showEntryList(ENTRIES.filter(function(e){return e.important;}),'⭐ أهم الأسئلة المتوقعة');};
+  document.getElementById('m-off').onclick=prepareOffline;
+  focusFirst('#m-ask');
+}
+var KB=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m','?']];
+function showAsk(){
+  var kb=KB.map(function(row){
+    return '<div class="krow">'+row.map(function(k){return '<button class="key" data-k="'+k+'">'+k+'</button>';}).join('')+'</div>';
+  }).join('');
+  kb+='<div class="krow"><button class="key wide" data-k=" ">space</button>'+
+      '<button class="key" data-k="BS">⌫</button>'+
+      '<button class="key" data-k="CLR">مسح</button>'+
+      '<button class="key wide act" data-k="GO">🔍 ابحث</button></div>';
+  screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع للقائمة</button>'+
+  '<h2>✍️ اكتب سؤالك بالإنجليزي</h2>'+
+  '<div id="qbox"></div>'+
+  '<input id="realinput" type="text" dir="ltr" placeholder="Type your full question here…" autocomplete="off">'+
+  '<div class="kb">'+kb+'</div>';
+  var qbox=document.getElementById('qbox'), inp=document.getElementById('realinput');
+  function render(){qbox.innerHTML=typed?esc(typed):'<span class="ph">Your question…</span>'; if(inp.value!==typed)inp.value=typed;}
+  render();
+  inp.addEventListener('input',function(){typed=inp.value;render();});
+  inp.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();doSearch();}});
+  document.getElementById('bk').onclick=showMenu;
+  Array.prototype.forEach.call(screenEl.querySelectorAll('.key'),function(b){
+    b.onclick=function(){
+      var k=b.getAttribute('data-k');
+      if(k==='BS')typed=typed.slice(0,-1);
+      else if(k==='CLR')typed='';
+      else if(k==='GO'){doSearch();return;}
+      else typed+=k;
+      render();
+    };
+  });
+  focusFirst('.key');
+}
+function doSearch(){
+  var q=typed.trim();
+  if(!q)return;
+  lastResults=search(q);
+  if(!lastResults.length){
+    screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع</button><h2>مفيش نتيجة قريبة</h2>'+
+    '<div class="note">جرّب تكتب السؤال بكلمات تانية، أو تصفح المحاضرات.</div>';
+    document.getElementById('bk').onclick=showAsk;focusFirst('#bk');return;
+  }
+  var top=lastResults[0];
+  var html='<button class="back" id="bk">⬅ سؤال جديد</button>';
+  if(top.coverage<0.34)html+='<div class="flag">⚠️ مفيش تطابق قوي مع سؤالك، دي أقرب إجابة موجودة في المحاضرات:</div>';
+  html+=entryCard(top.e,'أقرب إجابة نموذجية');
+  if(lastResults.length>1){
+    html+='<h2>أسئلة قريبة كمان:</h2>'+lastResults.slice(1).map(function(r,i){
+      return '<button class="altbtn" data-i="'+(i+1)+'">'+esc(r.e.question)+'</button>';
+    }).join('');
+  }
+  screenEl.innerHTML=html;
+  document.getElementById('bk').onclick=showAsk;
+  Array.prototype.forEach.call(screenEl.querySelectorAll('.altbtn'),function(b){
+    b.onclick=function(){showEntry(lastResults[+b.getAttribute('data-i')].e,doSearch);};
+  });
+  focusFirst('#bk');
+}
+function entryCard(e,label){
+  var h='<div class="card">';
+  if(label)h+='<div class="match">'+esc(label)+'</div>';
+  h+='<div class="q">'+esc(e.question)+'</div><div class="a">'+esc(e.answer)+'</div>';
+  if(e.flag)h+='<div class="flag">⚠️ '+esc(e.flag)+'</div>';
+  h+='<div class="meta">'+esc(e.topic||'')+' • '+esc(e.source||'')+(e.important?' • ⭐':'')+'</div></div>';
+  return h;
+}
+function showEntry(e,backFn){
+  screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع</button>'+entryCard(e,'');
+  document.getElementById('bk').onclick=backFn||showMenu;
+  focusFirst('#bk');
+}
+function lectureLabel(l){
+  if(l==='problems-fluids')return 'مسائل الموائع (Fluids problems)';
+  if(l==='problems-work')return 'مسائل الشغل والطاقة (Work & energy problems)';
+  return 'المحاضرة '+l+' (Lecture '+l+')';
+}
+function showLectures(){
+  var groups={},order=[];
+  ENTRIES.forEach(function(e){var k=String(e.lecture);if(!groups[k]){groups[k]=[];order.push(k);}groups[k].push(e);});
+  order.sort(function(a,b){var na=parseInt(a),nb=parseInt(b);if(isNaN(na)&&isNaN(nb))return a<b?-1:1;if(isNaN(na))return 1;if(isNaN(nb))return -1;return na-nb;});
+  screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع للقائمة</button><h2>📚 تصفح المحاضرات</h2>'+
+    order.map(function(k){
+      var topics=[];groups[k].forEach(function(e){if(e.topic&&topics.indexOf(e.topic)<0)topics.push(e.topic);});
+      return '<button class="lecbtn" data-k="'+esc(k)+'">'+esc(lectureLabel(k))+' <span class="cnt">('+groups[k].length+' سؤال)</span><br><span class="cnt" dir="ltr">'+esc(topics.slice(0,3).join(' • '))+'</span></button>';
+    }).join('');
+  document.getElementById('bk').onclick=showMenu;
+  Array.prototype.forEach.call(screenEl.querySelectorAll('.lecbtn'),function(b){
+    b.onclick=function(){var k=b.getAttribute('data-k');showEntryList(groups[k],lectureLabel(k));};
+  });
+  focusFirst('.lecbtn');
+}
+function showEntryList(list,title){
+  screenEl.innerHTML='<button class="back" id="bk">⬅ رجوع</button><h2>'+esc(title)+' ('+list.length+')</h2>'+
+    list.map(function(e,i){return '<button class="altbtn" data-i="'+i+'">'+(e.important?'⭐ ':'')+esc(e.question)+'</button>';}).join('');
+  document.getElementById('bk').onclick=showMenu;
+  Array.prototype.forEach.call(screenEl.querySelectorAll('.altbtn'),function(b){
+    b.onclick=function(){showEntry(list[+b.getAttribute('data-i')],function(){showEntryList(list,title);});};
+  });
+  focusFirst('#bk');
+}
+function setStatus(msg,ok){
+  var s=document.getElementById('status');
+  if(!s)return;
+  s.className=ok?'ok':'err';s.textContent=msg;
+}
+function prepareOffline(){
+  if(window.__EMBEDDED__){setStatus('تم التجهيز للأوفلاين ✓ المكتبة جاهزة من غير نت',true);return;}
+  setStatus('جاري التجهيز… استنى ثواني',true);
+  var done=function(ok){setStatus(ok?'تم التجهيز للأوفلاين ✓ المكتبة جاهزة من غير نت':'التجهيز مكملش، اتأكد إن النت شغال وجرّب تاني',ok);};
+  if(!('caches' in window)||!('serviceWorker' in navigator)){done(false);return;}
+  var urls=['./','./index.html','./data.js','./sw.js','./manifest.webmanifest'];
+  caches.open('physics-essay-v1').then(function(c){
+    return Promise.all(urls.map(function(u){return fetch(u,{cache:'reload'}).then(function(r){if(r.ok)return c.put(u,r);}).catch(function(){});}));
+  }).then(function(){
+    return caches.open('physics-essay-v1');
+  }).then(function(c){return c.match('./data.js');}).then(function(m){done(!!m);}).catch(function(){done(false);});
+}
+/* D-pad / band: arrows move focus, Enter activates (native on buttons) */
+document.addEventListener('keydown',function(ev){
+  if(ev.target&&ev.target.id==='realinput')return;
+  var focusables=Array.prototype.slice.call(screenEl.querySelectorAll('button,input'));
+  if(!focusables.length)return;
+  var i=focusables.indexOf(document.activeElement);
+  if(ev.key==='ArrowDown'||ev.key==='ArrowRight'){ev.preventDefault();focusables[(i+1)%focusables.length].focus();}
+  else if(ev.key==='ArrowUp'||ev.key==='ArrowLeft'){ev.preventDefault();focusables[(i-1+focusables.length)%focusables.length].focus();}
+});
+function boot(data){
+  ENTRIES=data;buildIndex();
+  loadingEl.style.display='none';screenEl.style.display='block';
+  showMenu();
+}
+if(window.PHYSICS_DATA){boot(window.PHYSICS_DATA);}
+else{
+  var s=document.createElement('script');s.src='data.js';
+  s.onload=function(){boot(window.PHYSICS_DATA||[]);};
+  s.onerror=function(){loadingEl.textContent='المكتبة لسه محملتش، افتحها مرة وانت على النت وجهّزها للأوفلاين.';};
+  document.body.appendChild(s);
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
+}
+</script>
+</body>
+</html>
